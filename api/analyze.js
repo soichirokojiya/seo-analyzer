@@ -1,6 +1,9 @@
 const cheerio = require('cheerio');
 const fetch = require('node-fetch');
+const https = require('https');
 const { URL } = require('url');
+
+const agent = new https.Agent({ rejectUnauthorized: false });
 
 module.exports = async (req, res) => {
   // CORS
@@ -23,6 +26,7 @@ module.exports = async (req, res) => {
       },
       timeout: 15000,
       redirect: 'follow',
+      agent: url.startsWith('https') ? agent : undefined,
     });
 
     const loadTime = Date.now() - startTime;
