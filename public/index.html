@@ -266,6 +266,15 @@
 
       <h2 style="margin:30px 0 10px;font-size:1.2rem">Common Issues</h2>
       <div class="site-issues-summary" id="siteIssues"></div>
+
+      <h2 style="margin:30px 0 10px;font-size:1.2rem">SEO分析サマリー（日本語）</h2>
+      <div class="detail-card" id="japaneseSummary" style="white-space:pre-wrap;font-size:0.9rem;line-height:1.8"></div>
+
+      <h2 style="margin:30px 0 10px;font-size:1.2rem">Claude Code用 改善プロンプト</h2>
+      <div style="position:relative">
+        <button onclick="copyPrompt()" style="position:absolute;top:10px;right:10px;padding:6px 14px;background:var(--primary);color:white;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;z-index:1">Copy</button>
+        <pre id="claudePrompt" style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px;font-size:0.8rem;line-height:1.6;overflow-x:auto;white-space:pre-wrap;color:var(--text)"></pre>
+      </div>
     </div>
   </div>
 
@@ -453,6 +462,9 @@
         issueHtml += `<div class="common-issue"><span class="issue-count">${count} pages</span><span>${msg}</span></div>`;
       });
       document.getElementById('siteIssues').innerHTML = issueHtml || '<p style="color:var(--text2)">No common issues found</p>';
+
+      // Generate Japanese summary and Claude Code prompt
+      generateJapaneseSummary(data, origin);
     }
 
     function renderPageTable() {
@@ -694,6 +706,198 @@
 
     function escHtml(s) { const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
     function escAttr(s) { return (s||'').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+    function copyPrompt() {
+      const text = document.getElementById('claudePrompt').textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = event.target;
+        btn.textContent = 'Copied!';
+        setTimeout(() => btn.textContent = 'Copy', 2000);
+      });
+    }
+
+    function generateJapaneseSummary(data, origin) {
+      const valid = data.filter(d => !d.error && d.score !== undefined);
+      const errors = data.filter(d => d.error);
+      if (valid.length === 0) return;
+
+      const avgScore = Math.round(valid.reduce((s,d) => s + d.score, 0) / valid.length);
+      const totalIssues = valid.reduce((s,d) => s + (d.issues ? d.issues.length : 0), 0);
+      const totalWarnings = valid.reduce((s,d) => s + (d.warnings ? d.warnings.length : 0), 0);
+
+      // Categorize issues
+      const issueCounts = {};
+      const warningCounts = {};
+      valid.forEach(d => {
+        (d.issues || []).forEach(i => { issueCounts[i.message] = issueCounts[i.message] || { count: 0, pages: [] }; issueCounts[i.message].count++; issueCounts[i.message].pages.push(d.url); });
+        (d.warnings || []).forEach(w => { warningCounts[w.message] = warningCounts[w.message] || { count: 0, pages: [] }; warningCounts[w.message].count++; warningCounts[w.message].pages.push(d.url); });
+      });
+
+      // Category averages
+      const catKeys = ['meta','headings','content','images','links','technical','structuredData','performance'];
+      const catNames = { meta:'メタタグ', headings:'見出し構造', content:'コンテンツ', images:'画像', links:'リンク', technical:'テクニカル', structuredData:'構造化データ', performance:'パフォーマンス' };
+      const catAvgs = {};
+      catKeys.forEach(key => {
+        const vals = valid.filter(d => d.categoryScores && d.categoryScores[key] !== undefined);
+        catAvgs[key] = vals.length > 0 ? Math.round(vals.reduce((s,d) => s + d.categoryScores[key], 0) / vals.length) : 0;
+      });
+
+      // Worst pages
+      const worstPages = [...valid].sort((a,b) => a.score - b.score).slice(0, 5);
+      // Best pages
+      const bestPages = [...valid].sort((a,b) => b.score - a.score).slice(0, 3);
+
+      // Issue-to-solution mapping
+      const solutions = {
+        'Meta description is missing': { ja: 'メタディスクリプションが未設定', fix: '各ページに70〜160文字の説明文を設定。検索結果に表示されるため、CTR改善に直結します。' },
+        'Title tag is missing': { ja: 'タイトルタグが未設定', fix: 'ページ内容を端的に表す20〜60文字のタイトルを設定してください。' },
+        'H1 tag is missing': { ja: 'H1タグが未設定', fix: '各ページに1つのH1タグを設定。ページの主題を明確に伝えます。' },
+        'No internal links found': { ja: '内部リンクがない', fix: '関連ページへのリンクを追加して、サイト内の回遊性とクローラビリティを改善。' },
+        'Not using HTTPS': { ja: 'HTTPS未対応', fix: 'SSL証明書を導入し、HTTPS化してください。Googleのランキング要因です。' },
+        'Viewport meta tag is missing (not mobile-friendly)': { ja: 'Viewportが未設定', fix: '<meta name="viewport" content="width=device-width, initial-scale=1.0">を追加。' },
+        'Very little content': { ja: 'コンテンツが極端に少ない', fix: 'ユーザーの検索意図に応える十分な情報量を提供。最低300語以上を目安に。' },
+      };
+
+      let summary = `=== SEO分析レポート ===\n`;
+      summary += `対象サイト: ${origin}\n`;
+      summary += `分析日時: ${new Date().toLocaleString('ja-JP')}\n`;
+      summary += `分析ページ数: ${valid.length}ページ（エラー: ${errors.length}）\n\n`;
+
+      summary += `【総合評価】\n`;
+      summary += `  平均SEOスコア: ${avgScore}/100 ${avgScore >= 80 ? '(良好)' : avgScore >= 60 ? '(改善の余地あり)' : '(要改善)'}\n`;
+      summary += `  重大な問題: ${totalIssues}件\n`;
+      summary += `  警告: ${totalWarnings}件\n\n`;
+
+      summary += `【カテゴリ別スコア】\n`;
+      catKeys.forEach(key => {
+        const avg = catAvgs[key];
+        const bar = avg >= 80 ? '◎' : avg >= 60 ? '○' : avg >= 40 ? '△' : '✕';
+        summary += `  ${bar} ${catNames[key]}: ${avg}%\n`;
+      });
+
+      summary += `\n【スコアが低いページ TOP5】\n`;
+      worstPages.forEach((d, i) => {
+        const path = d.url.replace(/^https?:\/\/[^/]+/, '') || '/';
+        summary += `  ${i+1}. ${path} — ${d.score}点 (問題${d.issues ? d.issues.length : 0}件)\n`;
+      });
+
+      summary += `\n【主な問題と対応策】\n`;
+      const topIssues = Object.entries(issueCounts).sort((a,b) => b[1].count - a[1].count).slice(0, 10);
+      topIssues.forEach(([msg, info]) => {
+        const sol = solutions[msg] || { ja: msg, fix: '該当ページを確認し、修正してください。' };
+        summary += `\n  ■ ${sol.ja} (${info.count}ページ)\n`;
+        summary += `    対策: ${sol.fix}\n`;
+      });
+
+      const topWarnings = Object.entries(warningCounts).sort((a,b) => b[1].count - a[1].count).slice(0, 8);
+      if (topWarnings.length > 0) {
+        summary += `\n【注意事項】\n`;
+        topWarnings.forEach(([msg, info]) => {
+          summary += `  - ${msg} (${info.count}ページ)\n`;
+        });
+      }
+
+      document.getElementById('japaneseSummary').textContent = summary;
+
+      // Generate Claude Code prompt
+      let prompt = `以下のSEO分析結果に基づいて、サイト「${origin}」のSEO改善を実施してください。\n\n`;
+      prompt += `## 分析サマリー\n`;
+      prompt += `- 平均SEOスコア: ${avgScore}/100\n`;
+      prompt += `- 分析ページ数: ${valid.length}\n`;
+      prompt += `- 重大な問題: ${totalIssues}件 / 警告: ${totalWarnings}件\n\n`;
+
+      prompt += `## 優先度の高い改善タスク\n\n`;
+
+      let taskNum = 1;
+      // Meta descriptions
+      const noDesc = valid.filter(d => d.meta && !d.meta.description);
+      if (noDesc.length > 0) {
+        prompt += `### タスク${taskNum}: メタディスクリプションの追加\n`;
+        prompt += `以下の${noDesc.length}ページにメタディスクリプション（70〜160文字）を追加してください:\n`;
+        noDesc.forEach(d => { prompt += `- ${d.url.replace(/^https?:\/\/[^/]+/, '')} (現在のタイトル: ${d.meta.title})\n`; });
+        prompt += `\n`;
+        taskNum++;
+      }
+
+      // Title issues
+      const badTitle = valid.filter(d => d.meta && (d.meta.titleLength < 20 || d.meta.titleLength > 60));
+      if (badTitle.length > 0) {
+        prompt += `### タスク${taskNum}: タイトルタグの最適化\n`;
+        prompt += `以下のページのタイトルを20〜60文字に最適化してください:\n`;
+        badTitle.forEach(d => { prompt += `- ${d.url.replace(/^https?:\/\/[^/]+/, '')} (現在: "${d.meta.title}" / ${d.meta.titleLength}文字)\n`; });
+        prompt += `\n`;
+        taskNum++;
+      }
+
+      // H1 issues
+      const noH1 = valid.filter(d => d.headings && d.headings.h1Count !== 1);
+      if (noH1.length > 0) {
+        prompt += `### タスク${taskNum}: H1タグの修正\n`;
+        prompt += `以下のページのH1タグを修正してください（各ページに1つのH1）:\n`;
+        noH1.forEach(d => { prompt += `- ${d.url.replace(/^https?:\/\/[^/]+/, '')} (現在のH1数: ${d.headings.h1Count})\n`; });
+        prompt += `\n`;
+        taskNum++;
+      }
+
+      // Missing canonical
+      const noCanonical = valid.filter(d => d.meta && !d.meta.canonical);
+      if (noCanonical.length > 0) {
+        prompt += `### タスク${taskNum}: Canonical URLの設定\n`;
+        prompt += `以下の${noCanonical.length}ページにcanonical URLを設定してください:\n`;
+        noCanonical.slice(0, 10).forEach(d => { prompt += `- ${d.url.replace(/^https?:\/\/[^/]+/, '')}\n`; });
+        if (noCanonical.length > 10) prompt += `- ...他${noCanonical.length - 10}ページ\n`;
+        prompt += `\n`;
+        taskNum++;
+      }
+
+      // No structured data
+      const noSD = valid.filter(d => d.structured && d.structured.jsonLd.count === 0 && !d.structured.hasMicrodata);
+      if (noSD.length > 0) {
+        prompt += `### タスク${taskNum}: 構造化データ（JSON-LD）の追加\n`;
+        prompt += `以下の${noSD.length}ページにJSON-LD構造化データを追加してください。ページの種類に応じて適切なSchema.org typeを使用:\n`;
+        noSD.slice(0, 10).forEach(d => { prompt += `- ${d.url.replace(/^https?:\/\/[^/]+/, '')} (${d.meta ? d.meta.title : ''})\n`; });
+        if (noSD.length > 10) prompt += `- ...他${noSD.length - 10}ページ\n`;
+        prompt += `\n`;
+        taskNum++;
+      }
+
+      // No OGP
+      const noOGP = valid.filter(d => d.structured && !d.structured.hasOpenGraph);
+      if (noOGP.length > 0) {
+        prompt += `### タスク${taskNum}: OGPタグの追加\n`;
+        prompt += `以下の${noOGP.length}ページにOpen Graphタグ（og:title, og:description, og:image, og:url）を追加してください:\n`;
+        noOGP.slice(0, 10).forEach(d => { prompt += `- ${d.url.replace(/^https?:\/\/[^/]+/, '')}\n`; });
+        if (noOGP.length > 10) prompt += `- ...他${noOGP.length - 10}ページ\n`;
+        prompt += `\n`;
+        taskNum++;
+      }
+
+      // Images without alt
+      const badImgs = valid.filter(d => d.images && d.images.withoutAlt.count > 0);
+      if (badImgs.length > 0) {
+        prompt += `### タスク${taskNum}: 画像Alt属性の追加\n`;
+        prompt += `以下のページでAlt属性が不足しています:\n`;
+        badImgs.forEach(d => { prompt += `- ${d.url.replace(/^https?:\/\/[^/]+/, '')} (${d.images.withoutAlt.count}枚の画像にAlt未設定)\n`; });
+        prompt += `\n`;
+        taskNum++;
+      }
+
+      // Lang attribute
+      const noLang = valid.filter(d => d.meta && !d.meta.lang);
+      if (noLang.length > 0) {
+        prompt += `### タスク${taskNum}: HTML lang属性の追加\n`;
+        prompt += `${noLang.length}ページで<html>タグにlang属性が未設定です。lang="ja"を追加してください。\n\n`;
+        taskNum++;
+      }
+
+      prompt += `## 注意事項\n`;
+      prompt += `- 各修正は該当するHTMLテンプレートやCMSの設定で行ってください\n`;
+      prompt += `- タイトルとメタディスクリプションはページ固有の内容を反映させてください\n`;
+      prompt += `- 構造化データはGoogle Rich Results Testで検証してください\n`;
+      prompt += `- 修正後、SEO Analyzerで再分析してスコア改善を確認してください\n`;
+
+      document.getElementById('claudePrompt').textContent = prompt;
+    }
   </script>
 </body>
 </html>
