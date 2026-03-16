@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SEO Analyzer - Universal SEO Analysis Tool</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --bg: #0f172a;
+      --bg2: #1e293b;
+      --bg3: #334155;
+      --text: #f1f5f9;
+      --text2: #94a3b8;
+      --border: #475569;
+      --card: #1e293b;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+    header {
+      text-align: center;
+      padding: 40px 20px 30px;
+    }
+
+    header h1 {
+      font-size: 2.2rem;
+      background: linear-gradient(135deg, #60a5fa, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+
+    header p { color: var(--text2); font-size: 1rem; }
+
+    .search-box {
+      display: flex;
+      gap: 10px;
+      max-width: 700px;
+      margin: 30px auto;
+    }
+
+    .search-box input {
+      flex: 1;
+      padding: 14px 20px;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg2);
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .search-box input:focus { border-color: var(--primary); }
+
+    .search-box button {
+      padding: 14px 30px;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+
+    .search-box button:hover { background: var(--primary-dark); }
+    .search-box button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    #loading {
+      display: none;
+      text-align: center;
+      padding: 60px;
+    }
+
+    .spinner {
+      width: 50px; height: 50px;
+      border: 4px solid var(--bg3);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 16px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #error {
+      display: none;
+      text-align: center;
+      padding: 20px;
+      color: var(--danger);
+      background: rgba(220, 38, 38, 0.1);
+      border-radius: 12px;
+      margin: 20px auto;
+      max-width: 700px;
+    }
+
+    #results { display: none; }
+
+    /* Score Circle */
+    .score-section {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 40px;
+      padding: 30px;
+      flex-wrap: wrap;
+    }
+
+    .score-circle {
+      position: relative;
+      width: 180px;
+      height: 180px;
+    }
+
+    .score-circle svg { transform: rotate(-90deg); }
+
+    .score-circle .bg-ring {
+      fill: none;
+      stroke: var(--bg3);
+      stroke-width: 10;
+    }
+
+    .score-circle .score-ring {
+      fill: none;
+      stroke-width: 10;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s ease, stroke 0.3s;
+    }
+
+    .score-value {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+    }
+
+    .score-value .number {
+      font-size: 3rem;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .score-value .label {
+      font-size: 0.85rem;
+      color: var(--text2);
+      margin-top: 4px;
+    }
+
+    .score-summary {
+      display: flex;
+      gap: 24px;
+    }
+
+    .summary-item {
+      text-align: center;
+    }
+
+    .summary-item .count {
+      font-size: 2rem;
+      font-weight: 700;
+    }
+
+    .summary-item .label {
+      font-size: 0.8rem;
+      color: var(--text2);
+    }
+
+    .count-danger { color: var(--danger); }
+    .count-warning { color: var(--warning); }
+    .count-success { color: var(--success); }
+
+    /* Category Bars */
+    .categories {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+      margin: 20px 0;
+    }
+
+    .category-card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 16px;
+      border: 1px solid var(--border);
+    }
+
+    .category-card .cat-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .category-card .cat-name {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    .category-card .cat-score {
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+
+    .bar-bg {
+      width: 100%;
+      height: 8px;
+      background: var(--bg3);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 1s ease;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      border-bottom: 2px solid var(--bg3);
+      margin: 30px 0 0;
+      overflow-x: auto;
+    }
+
+    .tab {
+      padding: 10px 20px;
+      cursor: pointer;
+      color: var(--text2);
+      font-size: 0.9rem;
+      font-weight: 500;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      white-space: nowrap;
+      transition: all 0.2s;
+    }
+
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+    .tab-content { display: none; padding: 20px 0; }
+    .tab-content.active { display: block; }
+
+    /* Issue List */
+    .issue-list { display: flex; flex-direction: column; gap: 8px; }
+
+    .issue-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--bg2);
+      border-radius: 8px;
+      border-left: 4px solid;
+      font-size: 0.9rem;
+    }
+
+    .issue-item.high { border-color: var(--danger); }
+    .issue-item.medium { border-color: var(--warning); }
+    .issue-item.low { border-color: #60a5fa; }
+    .issue-item.pass { border-color: var(--success); }
+
+    .issue-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .issue-badge.high { background: rgba(220,38,38,0.2); color: var(--danger); }
+    .issue-badge.medium { background: rgba(217,119,6,0.2); color: var(--warning); }
+    .issue-badge.low { background: rgba(96,165,250,0.2); color: #60a5fa; }
+    .issue-badge.pass { background: rgba(22,163,74,0.2); color: var(--success); }
+
+    .issue-cat {
+      font-size: 0.75rem;
+      color: var(--text2);
+      background: var(--bg3);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    /* Detail Tables */
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 16px;
+    }
+
+    .detail-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .detail-card h3 {
+      font-size: 1rem;
+      margin-bottom: 12px;
+      color: var(--primary);
+    }
+
+    .detail-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--bg3);
+      font-size: 0.85rem;
+    }
+
+    .detail-row:last-child { border-bottom: none; }
+    .detail-label { color: var(--text2); }
+    .detail-value { font-weight: 600; text-align: right; max-width: 60%; word-break: break-all; }
+
+    /* Heading Structure */
+    .heading-tree { padding: 10px 0; }
+
+    .heading-item {
+      padding: 4px 0;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .heading-item .h-tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--primary);
+      color: white;
+      min-width: 30px;
+      text-align: center;
+    }
+
+    .heading-item .h-text { color: var(--text2); }
+
+    /* Keywords Table */
+    .kw-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    .kw-table th {
+      text-align: left;
+      padding: 8px;
+      border-bottom: 2px solid var(--bg3);
+      color: var(--text2);
+      font-weight: 600;
+    }
+
+    .kw-table td {
+      padding: 8px;
+      border-bottom: 1px solid var(--bg3);
+    }
+
+    .kw-bar {
+      height: 6px;
+      background: var(--primary);
+      border-radius: 3px;
+      min-width: 4px;
+    }
+
+    /* Meta Preview */
+    .serp-preview {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      max-width: 600px;
+    }
+
+    .serp-preview .serp-title {
+      color: #1a0dab;
+      font-size: 1.1rem;
+      font-weight: 400;
+      margin-bottom: 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .serp-preview .serp-url {
+      color: #006621;
+      font-size: 0.85rem;
+      margin-bottom: 4px;
+    }
+
+    .serp-preview .serp-desc {
+      color: #545454;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Links List */
+    .link-list {
+      max-height: 300px;
+      overflow-y: auto;
+      font-size: 0.8rem;
+    }
+
+    .link-item {
+      padding: 6px 0;
+      border-bottom: 1px solid var(--bg3);
+      word-break: break-all;
+    }
+
+    .link-item a {
+      color: #60a5fa;
+      text-decoration: none;
+    }
+
+    .link-item .link-text {
+      color: var(--text2);
+      font-size: 0.75rem;
+    }
+
+    /* Responsive */
+    @media (max-width: 640px) {
+      header h1 { font-size: 1.6rem; }
+      .search-box { flex-direction: column; }
+      .score-section { flex-direction: column; gap: 20px; }
+      .categories { grid-template-columns: 1fr; }
+      .detail-grid { grid-template-columns: 1fr; }
+    }
+
+    .url-info {
+      text-align: center;
+      padding: 10px;
+      color: var(--text2);
+      font-size: 0.85rem;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>SEO Analyzer</h1>
+      <p>URLを入力してSEOスコアを診断</p>
+    </header>
+
+    <div class="search-box">
+      <input type="url" id="urlInput" placeholder="https://example.com" />
+      <button id="analyzeBtn" onclick="analyze()">分析する</button>
+    </div>
+
+    <div id="error"></div>
+
+    <div id="loading">
+      <div class="spinner"></div>
+      <p>分析中...</p>
+    </div>
+
+    <div id="results">
+      <div class="url-info" id="analyzedUrl"></div>
+
+      <!-- Score -->
+      <div class="score-section">
+        <div class="score-circle">
+          <svg width="180" height="180" viewBox="0 0 180 180">
+            <circle class="bg-ring" cx="90" cy="90" r="75" />
+            <circle class="score-ring" id="scoreRing" cx="90" cy="90" r="75" stroke-dasharray="471" stroke-dashoffset="471" />
+          </svg>
+          <div class="score-value">
+            <div class="number" id="scoreNumber">0</div>
+            <div class="label">SEO Score</div>
+          </div>
+        </div>
+        <div class="score-summary">
+          <div class="summary-item">
+            <div class="count count-danger" id="issueCount">0</div>
+            <div class="label">Issues</div>
+          </div>
+          <div class="summary-item">
+            <div class="count count-warning" id="warningCount">0</div>
+            <div class="label">Warnings</div>
+          </div>
+          <div class="summary-item">
+            <div class="count count-success" id="passedCount">0</div>
+            <div class="label">Passed</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Category Bars -->
+      <div class="categories" id="categoryBars"></div>
+
+      <!-- Tabs -->
+      <div class="tabs" id="tabs">
+        <div class="tab active" data-tab="overview">Overview</div>
+        <div class="tab" data-tab="issues">Issues</div>
+        <div class="tab" data-tab="meta">Meta / SERP</div>
+        <div class="tab" data-tab="headings">Headings</div>
+        <div class="tab" data-tab="content">Content</div>
+        <div class="tab" data-tab="links">Links</div>
+        <div class="tab" data-tab="technical">Technical</div>
+      </div>
+
+      <div class="tab-content active" id="tab-overview"></div>
+      <div class="tab-content" id="tab-issues"></div>
+      <div class="tab-content" id="tab-meta"></div>
+      <div class="tab-content" id="tab-headings"></div>
+      <div class="tab-content" id="tab-content"></div>
+      <div class="tab-content" id="tab-links"></div>
+      <div class="tab-content" id="tab-technical"></div>
+    </div>
+  </div>
+
+  <script>
+    let data = null;
+
+    // Tab switching
+    document.getElementById('tabs').addEventListener('click', (e) => {
+      if (!e.target.classList.contains('tab')) return;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      e.target.classList.add('active');
+      document.getElementById('tab-' + e.target.dataset.tab).classList.add('active');
+    });
+
+    // Enter key
+    document.getElementById('urlInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') analyze();
+    });
+
+    async function analyze() {
+      let url = document.getElementById('urlInput').value.trim();
+      if (!url) return;
+      if (!url.match(/^https?:\/\//)) url = 'https://' + url;
+
+      const btn = document.getElementById('analyzeBtn');
+      btn.disabled = true;
+      btn.textContent = '分析中...';
+      document.getElementById('loading').style.display = 'block';
+      document.getElementById('results').style.display = 'none';
+      document.getElementById('error').style.display = 'none';
+
+      try {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+        const json = await res.json();
+        if (json.error) throw new Error(json.error);
+        data = json;
+        renderResults(json);
+        document.getElementById('results').style.display = 'block';
+      } catch (err) {
+        document.getElementById('error').textContent = err.message;
+        document.getElementById('error').style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '分析する';
+        document.getElementById('loading').style.display = 'none';
+      }
+    }
+
+    function getScoreColor(score) {
+      if (score >= 80) return '#16a34a';
+      if (score >= 60) return '#d97706';
+      return '#dc2626';
+    }
+
+    function renderResults(d) {
+      // URL info
+      document.getElementById('analyzedUrl').textContent = `${d.url} (${d.statusCode}) - ${d.loadTime}ms`;
+
+      // Score circle
+      const ring = document.getElementById('scoreRing');
+      const circumference = 2 * Math.PI * 75;
+      const offset = circumference - (d.score / 100) * circumference;
+      const color = getScoreColor(d.score);
+      ring.style.stroke = color;
+      setTimeout(() => { ring.style.strokeDashoffset = offset; }, 50);
+      animateNumber('scoreNumber', d.score, color);
+
+      // Summary counts
+      document.getElementById('issueCount').textContent = d.issues.length;
+      document.getElementById('warningCount').textContent = d.warnings.length;
+      document.getElementById('passedCount').textContent = d.passed.length;
+
+      // Category bars
+      renderCategories(d.categoryScores);
+
+      // Tabs
+      renderOverview(d);
+      renderIssues(d);
+      renderMeta(d);
+      renderHeadings(d);
+      renderContent(d);
+      renderLinks(d);
+      renderTechnical(d);
+    }
+
+    function animateNumber(id, target, color) {
+      const el = document.getElementById(id);
+      el.style.color = color;
+      let current = 0;
+      const step = Math.max(1, Math.floor(target / 40));
+      const timer = setInterval(() => {
+        current += step;
+        if (current >= target) { current = target; clearInterval(timer); }
+        el.textContent = current;
+      }, 25);
+    }
+
+    function renderCategories(cs) {
+      const names = {
+        meta: 'Meta Tags',
+        headings: 'Headings',
+        content: 'Content',
+        images: 'Images',
+        links: 'Links',
+        technical: 'Technical',
+        structuredData: 'Structured Data',
+        performance: 'Performance',
+      };
+      let html = '';
+      for (const [key, score] of Object.entries(cs)) {
+        const color = getScoreColor(score);
+        html += `
+          <div class="category-card">
+            <div class="cat-header">
+              <span class="cat-name">${names[key] || key}</span>
+              <span class="cat-score" style="color:${color}">${score}%</span>
+            </div>
+            <div class="bar-bg"><div class="bar-fill" style="width:${score}%;background:${color}"></div></div>
+          </div>`;
+      }
+      document.getElementById('categoryBars').innerHTML = html;
+    }
+
+    function renderOverview(d) {
+      const el = document.getElementById('tab-overview');
+      el.innerHTML = `
+        <div class="detail-grid">
+          <div class="detail-card">
+            <h3>Page Info</h3>
+            <div class="detail-row"><span class="detail-label">URL</span><span class="detail-value">${d.url}</span></div>
+            <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value">${d.statusCode}</span></div>
+            <div class="detail-row"><span class="detail-label">Response Time</span><span class="detail-value">${d.loadTime}ms</span></div>
+            <div class="detail-row"><span class="detail-label">HTML Size</span><span class="detail-value">${d.technical.htmlSizeKb} KB</span></div>
+            <div class="detail-row"><span class="detail-label">Encoding</span><span class="detail-value">${d.technical.contentEncoding}</span></div>
+          </div>
+          <div class="detail-card">
+            <h3>Content Summary</h3>
+            <div class="detail-row"><span class="detail-label">Word Count</span><span class="detail-value">${d.content.wordCount}</span></div>
+            <div class="detail-row"><span class="detail-label">Character Count</span><span class="detail-value">${d.content.charCount}</span></div>
+            <div class="detail-row"><span class="detail-label">Paragraphs</span><span class="detail-value">${d.content.paragraphs}</span></div>
+            <div class="detail-row"><span class="detail-label">Text/HTML Ratio</span><span class="detail-value">${d.content.textToHtmlRatio}%</span></div>
+            <div class="detail-row"><span class="detail-label">Images</span><span class="detail-value">${d.images.total}</span></div>
+          </div>
+          <div class="detail-card">
+            <h3>Links</h3>
+            <div class="detail-row"><span class="detail-label">Total Links</span><span class="detail-value">${d.links.total}</span></div>
+            <div class="detail-row"><span class="detail-label">Internal</span><span class="detail-value">${d.links.internal.count}</span></div>
+            <div class="detail-row"><span class="detail-label">External</span><span class="detail-value">${d.links.external.count}</span></div>
+            <div class="detail-row"><span class="detail-label">Nofollow</span><span class="detail-value">${d.links.nofollow.count}</span></div>
+            <div class="detail-row"><span class="detail-label">Broken</span><span class="detail-value">${d.links.broken.count}</span></div>
+          </div>
+          <div class="detail-card">
+            <h3>Technical</h3>
+            <div class="detail-row"><span class="detail-label">HTTPS</span><span class="detail-value">${d.technical.isHttps ? 'Yes' : 'No'}</span></div>
+            <div class="detail-row"><span class="detail-label">Viewport</span><span class="detail-value">${d.technical.hasViewport ? 'Yes' : 'No'}</span></div>
+            <div class="detail-row"><span class="detail-label">Language</span><span class="detail-value">${d.meta.lang || 'Not set'}</span></div>
+            <div class="detail-row"><span class="detail-label">Canonical</span><span class="detail-value">${d.meta.canonical ? 'Set' : 'Not set'}</span></div>
+            <div class="detail-row"><span class="detail-label">Structured Data</span><span class="detail-value">${d.structured.jsonLd.count} JSON-LD</span></div>
+          </div>
+        </div>`;
+    }
+
+    function renderIssues(d) {
+      const el = document.getElementById('tab-issues');
+      let html = '<div class="issue-list">';
+
+      if (d.issues.length > 0) {
+        html += '<h3 style="margin:10px 0;color:var(--danger)">Issues (' + d.issues.length + ')</h3>';
+        d.issues.forEach(i => {
+          html += `<div class="issue-item ${i.impact}">
+            <span class="issue-badge ${i.impact}">${i.impact}</span>
+            <span class="issue-cat">${i.category}</span>
+            <span>${i.message}</span>
+          </div>`;
+        });
+      }
+
+      if (d.warnings.length > 0) {
+        html += '<h3 style="margin:20px 0 10px;color:var(--warning)">Warnings (' + d.warnings.length + ')</h3>';
+        d.warnings.forEach(i => {
+          html += `<div class="issue-item ${i.impact}">
+            <span class="issue-badge ${i.impact}">${i.impact}</span>
+            <span class="issue-cat">${i.category}</span>
+            <span>${i.message}</span>
+          </div>`;
+        });
+      }
+
+      if (d.passed.length > 0) {
+        html += '<h3 style="margin:20px 0 10px;color:var(--success)">Passed (' + d.passed.length + ')</h3>';
+        d.passed.forEach(i => {
+          html += `<div class="issue-item pass">
+            <span class="issue-badge pass">pass</span>
+            <span class="issue-cat">${i.category}</span>
+            <span>${i.message}</span>
+          </div>`;
+        });
+      }
+
+      html += '</div>';
+      el.innerHTML = html;
+    }
+
+    function renderMeta(d) {
+      const el = document.getElementById('tab-meta');
+      el.innerHTML = `
+        <h3 style="margin-bottom:16px">SERP Preview</h3>
+        <div class="serp-preview">
+          <div class="serp-title">${escHtml(d.meta.title || 'No title')}</div>
+          <div class="serp-url">${escHtml(d.url)}</div>
+          <div class="serp-desc">${escHtml(d.meta.description || 'No description')}</div>
+        </div>
+        <div class="detail-grid" style="margin-top:20px">
+          <div class="detail-card">
+            <h3>Meta Tags</h3>
+            <div class="detail-row"><span class="detail-label">Title</span><span class="detail-value">${escHtml(d.meta.title)}</span></div>
+            <div class="detail-row"><span class="detail-label">Title Length</span><span class="detail-value">${d.meta.titleLength} chars</span></div>
+            <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value">${escHtml(d.meta.description.substring(0, 80))}...</span></div>
+            <div class="detail-row"><span class="detail-label">Desc Length</span><span class="detail-value">${d.meta.descriptionLength} chars</span></div>
+            <div class="detail-row"><span class="detail-label">Keywords</span><span class="detail-value">${escHtml(d.meta.keywords || 'None')}</span></div>
+            <div class="detail-row"><span class="detail-label">Robots</span><span class="detail-value">${d.meta.robots || 'Not set'}</span></div>
+            <div class="detail-row"><span class="detail-label">Charset</span><span class="detail-value">${d.meta.charset || 'Not set'}</span></div>
+          </div>
+          <div class="detail-card">
+            <h3>Social / OGP</h3>
+            ${Object.entries(d.social.og).map(([k, v]) => `<div class="detail-row"><span class="detail-label">${escHtml(k)}</span><span class="detail-value">${escHtml(v.substring(0, 60))}</span></div>`).join('')}
+            ${Object.entries(d.social.twitter).map(([k, v]) => `<div class="detail-row"><span class="detail-label">${escHtml(k)}</span><span class="detail-value">${escHtml(v.substring(0, 60))}</span></div>`).join('')}
+            ${Object.keys(d.social.og).length === 0 && Object.keys(d.social.twitter).length === 0 ? '<p style="color:var(--text2)">No OGP/Twitter Card tags found</p>' : ''}
+          </div>
+        </div>`;
+    }
+
+    function renderHeadings(d) {
+      const el = document.getElementById('tab-headings');
+      const colors = { 1: '#dc2626', 2: '#d97706', 3: '#16a34a', 4: '#2563eb', 5: '#7c3aed', 6: '#64748b' };
+      let tree = '';
+      d.headings.structure.forEach(h => {
+        const indent = (h.level - 1) * 24;
+        tree += `<div class="heading-item" style="padding-left:${indent}px">
+          <span class="h-tag" style="background:${colors[h.level]}">H${h.level}</span>
+          <span class="h-text">${escHtml(h.text)}</span>
+        </div>`;
+      });
+
+      el.innerHTML = `
+        <div class="detail-grid">
+          <div class="detail-card">
+            <h3>Heading Count</h3>
+            ${[1,2,3,4,5,6].map(i => `<div class="detail-row"><span class="detail-label">H${i}</span><span class="detail-value">${d.headings['h'+i].count}</span></div>`).join('')}
+            <div class="detail-row"><span class="detail-label">Proper Hierarchy</span><span class="detail-value">${d.headings.hasProperHierarchy ? 'Yes' : 'No'}</span></div>
+          </div>
+          <div class="detail-card" style="grid-column: span 2">
+            <h3>Heading Structure</h3>
+            <div class="heading-tree">${tree || '<p style="color:var(--text2)">No headings found</p>'}</div>
+          </div>
+        </div>`;
+    }
+
+    function renderContent(d) {
+      const el = document.getElementById('tab-content');
+      const maxDensity = d.content.topKeywords.length > 0 ? parseFloat(d.content.topKeywords[0].density) : 1;
+
+      el.innerHTML = `
+        <div class="detail-grid">
+          <div class="detail-card">
+            <h3>Content Stats</h3>
+            <div class="detail-row"><span class="detail-label">Word Count</span><span class="detail-value">${d.content.wordCount}</span></div>
+            <div class="detail-row"><span class="detail-label">Character Count</span><span class="detail-value">${d.content.charCount}</span></div>
+            <div class="detail-row"><span class="detail-label">Paragraphs</span><span class="detail-value">${d.content.paragraphs}</span></div>
+            <div class="detail-row"><span class="detail-label">Avg Paragraph Length</span><span class="detail-value">${d.content.avgParagraphLength} chars</span></div>
+            <div class="detail-row"><span class="detail-label">Text/HTML Ratio</span><span class="detail-value">${d.content.textToHtmlRatio}%</span></div>
+          </div>
+          <div class="detail-card" style="grid-column: span 2">
+            <h3>Top Keywords</h3>
+            <table class="kw-table">
+              <thead><tr><th>Keyword</th><th>Count</th><th>Density</th><th></th></tr></thead>
+              <tbody>
+                ${d.content.topKeywords.map(k => `
+                  <tr>
+                    <td>${escHtml(k.word)}</td>
+                    <td>${k.count}</td>
+                    <td>${k.density}%</td>
+                    <td style="width:40%"><div class="kw-bar" style="width:${(parseFloat(k.density)/maxDensity*100)}%"></div></td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    function renderLinks(d) {
+      const el = document.getElementById('tab-links');
+      el.innerHTML = `
+        <div class="detail-grid">
+          <div class="detail-card">
+            <h3>Internal Links (${d.links.internal.count})</h3>
+            <div class="link-list">
+              ${d.links.internal.links.map(l => `<div class="link-item"><a href="${escAttr(l.href)}" target="_blank">${escHtml(l.text || l.href)}</a></div>`).join('')}
+              ${d.links.internal.count === 0 ? '<p style="color:var(--text2)">None</p>' : ''}
+            </div>
+          </div>
+          <div class="detail-card">
+            <h3>External Links (${d.links.external.count})</h3>
+            <div class="link-list">
+              ${d.links.external.links.map(l => `<div class="link-item"><a href="${escAttr(l.href)}" target="_blank">${escHtml(l.text || l.href)}</a>${l.nofollow ? ' <span style="color:var(--warning);font-size:0.7rem">nofollow</span>' : ''}</div>`).join('')}
+              ${d.links.external.count === 0 ? '<p style="color:var(--text2)">None</p>' : ''}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderTechnical(d) {
+      const el = document.getElementById('tab-technical');
+      el.innerHTML = `
+        <div class="detail-grid">
+          <div class="detail-card">
+            <h3>Security & Protocol</h3>
+            <div class="detail-row"><span class="detail-label">HTTPS</span><span class="detail-value" style="color:${d.technical.isHttps ? 'var(--success)' : 'var(--danger)'}">${d.technical.isHttps ? 'Yes' : 'No'}</span></div>
+            <div class="detail-row"><span class="detail-label">X-Frame-Options</span><span class="detail-value">${d.technical.securityHeaders.xFrameOptions ? 'Set' : 'Not set'}</span></div>
+            <div class="detail-row"><span class="detail-label">CSP</span><span class="detail-value">${d.technical.securityHeaders.csp ? 'Set' : 'Not set'}</span></div>
+            <div class="detail-row"><span class="detail-label">HSTS</span><span class="detail-value">${d.technical.securityHeaders.hsts ? 'Set' : 'Not set'}</span></div>
+          </div>
+          <div class="detail-card">
+            <h3>Page Quality</h3>
+            <div class="detail-row"><span class="detail-label">Viewport</span><span class="detail-value" style="color:${d.technical.hasViewport ? 'var(--success)' : 'var(--danger)'}">${d.technical.hasViewport ? 'Set' : 'Missing'}</span></div>
+            <div class="detail-row"><span class="detail-label">Charset</span><span class="detail-value">${d.technical.hasCharset ? 'Set' : 'Missing'}</span></div>
+            <div class="detail-row"><span class="detail-label">Language</span><span class="detail-value">${d.meta.lang || 'Not set'}</span></div>
+            <div class="detail-row"><span class="detail-label">Canonical</span><span class="detail-value">${d.meta.canonical || 'Not set'}</span></div>
+            <div class="detail-row"><span class="detail-label">Favicon</span><span class="detail-value">${d.meta.hasFavicon ? 'Yes' : 'No'}</span></div>
+          </div>
+          <div class="detail-card">
+            <h3>Structured Data</h3>
+            <div class="detail-row"><span class="detail-label">JSON-LD</span><span class="detail-value">${d.structured.jsonLd.count} blocks</span></div>
+            <div class="detail-row"><span class="detail-label">Microdata</span><span class="detail-value">${d.structured.hasMicrodata ? 'Yes' : 'No'}</span></div>
+            <div class="detail-row"><span class="detail-label">Open Graph</span><span class="detail-value">${d.structured.hasOpenGraph ? 'Yes' : 'No'}</span></div>
+            <div class="detail-row"><span class="detail-label">Twitter Cards</span><span class="detail-value">${d.structured.hasTwitterCards ? 'Yes' : 'No'}</span></div>
+          </div>
+          <div class="detail-card">
+            <h3>Images</h3>
+            <div class="detail-row"><span class="detail-label">Total</span><span class="detail-value">${d.images.total}</span></div>
+            <div class="detail-row"><span class="detail-label">With Alt</span><span class="detail-value">${d.images.withAlt.count}</span></div>
+            <div class="detail-row"><span class="detail-label">Without Alt</span><span class="detail-value" style="color:${d.images.withoutAlt.count > 0 ? 'var(--warning)' : 'var(--success)'}">${d.images.withoutAlt.count}</span></div>
+            <div class="detail-row"><span class="detail-label">Lazy Loaded</span><span class="detail-value">${d.images.lazyLoaded}</span></div>
+            <div class="detail-row"><span class="detail-label">With Dimensions</span><span class="detail-value">${d.images.withDimensions}</span></div>
+          </div>
+        </div>`;
+    }
+
+    function escHtml(s) {
+      const d = document.createElement('div');
+      d.textContent = s || '';
+      return d.innerHTML;
+    }
+
+    function escAttr(s) {
+      return (s || '').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "seo-analyzer",
+  "version": "1.0.0",
+  "description": "Universal SEO Analysis Tool",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cheerio": "^1.0.0-rc.12",
+    "node-fetch": "^2.7.0"
+  }
+}
